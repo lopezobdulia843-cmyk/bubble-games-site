@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>CouchPlay</title>
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1014;color:#eef4f2;font:16px system-ui,sans-serif;overscroll-behavior:none}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+#login{position:fixed;inset:0;display:grid;place-content:center;gap:14px;text-align:center;padding:24px}
+#login h1{margin:0;font-size:34px}
+#login p{margin:0;color:#a9bab6}
+#pin{width:230px;margin:auto;padding:12px;font-size:28px;letter-spacing:8px;text-align:center;background:#182127;border:2px solid #3b4d52;border-radius:12px;-webkit-user-select:text;user-select:text}
+.main{padding:13px;border:0;border-radius:12px;background:#ffb84d;color:#241500;font-weight:700}
+#err{min-height:22px;color:#ff9c8f!important}
+#game{position:fixed;inset:0;touch-action:none}
+#screen{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;touch-action:none}
+#bar{position:absolute;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100vw - 16px);gap:6px}
+#bar button{min-height:40px;padding:0 13px;border:1px solid #ffffff40;border-radius:20px;background:#0b1014b8;white-space:nowrap}
+#bar button.on{background:#ffb84d;color:#241500}
+#stick{position:absolute;left:calc(22px + env(safe-area-inset-left));bottom:28px;width:136px;height:136px;border-radius:50%;background:#0b101466;border:2px solid #ffffff59;touch-action:none}
+#knob{position:absolute;left:38px;top:38px;width:56px;height:56px;border-radius:50%;background:#ffffffb0;pointer-events:none}
+.key{position:absolute;transform:translate(-50%,-50%);overflow-wrap:anywhere;line-height:1.1;border-radius:50%;border:2px solid #ffffff59;background:#0b101480;font-weight:700;font-size:14px;touch-action:none;padding:4px;overflow:hidden}
+.key.down{background:#ffb84dd0;color:#241500}
+.editing .key{border:2px dashed #ffb84d}
+.panel{position:absolute;z-index:3;left:50%;top:60px;transform:translateX(-50%);width:min(360px,94vw);max-height:calc(100% - 70px);overflow:auto;padding:14px;border-radius:14px;background:#182127f5;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;touch-action:pan-y}
+.panel p{margin:0;font-size:14px;color:#c3d1ce}
+.panel label{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:center;gap:8px;font-size:15px}
+.panel input,.panel select{width:100%;min-width:0;padding:9px;border-radius:9px;border:1px solid #3b4d52;background:#0b1014;font-size:16px;-webkit-user-select:text;user-select:text}
+.panel input[type=range]{padding:9px 0;accent-color:#ffb84d}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.panel button,#typebar button{padding:10px 14px;border-radius:9px;border:1px solid #3b4d52;background:#26343a}
+.panel .bad{color:#ffb3a8}
+.key.picked{border-style:solid!important;background:#ffb84d55}
+#typebar{position:absolute;z-index:4;top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(680px,96vw);display:flex;gap:6px;padding:8px;border-radius:12px;background:#182127f5}
+#typebar input{flex:1;min-width:0;padding:10px;font-size:16px;border-radius:9px;border:1px solid #3b4d52;background:#0b1014;-webkit-user-select:text;user-select:text}
+#note{position:absolute;inset:auto 0 45% 0;text-align:center;pointer-events:none}
+#note span{background:#0b1014d9;padding:10px 16px;border-radius:12px}
+</style>
+</head>
+<body>
+<form id="login">
+  <h1>CouchPlay</h1>
+  <p>Type the PIN shown on your PC</p>
+  <input id="pin" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="PIN">
+  <button class="main">Connect</button>
+  <p id="err" role="alert"></p>
+</form>
+
+<div id="game" hidden>
+  <canvas id="screen"></canvas>
+  <div id="stick" aria-label="Joystick"><div id="knob"></div></div>
+  <div id="keys"></div>
+  <div id="bar">
+    <button id="mode">Look</button>
+    <button id="kbd">Keyboard</button>
+    <button id="snd">Sound on</button>
+    <button id="hide">Hide</button>
+    <button id="edit">Keybinds</button>
+    <button id="set">Settings</button>
+  </div>
+  <div id="typebar" hidden>
+    <input id="typed" placeholder="Type to your PC" aria-label="Type to your PC" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send">
+    <button id="tEnter">Enter</button><button id="tBack" aria-label="Backspace">&#9003;</button><button id="tClose">Close</button>
+  </div>
+  <div id="list" class="panel" hidden>
+    <p>Drag a button to move it. Tap one to change it.</p>
+    <label>Layout <select id="layPick"></select></label>
+    <label>Layout name <input id="layName" maxlength="20"></label>
+    <div class="row"><button id="add">Add button</button><button id="layNew">New layout</button><button id="reset">Reset</button><button id="layDel" class="bad">Delete layout</button></div>
+  </div>
+  <div id="editor" class="panel" hidden>
+    <label>Name <input id="bName" maxlength="14" placeholder="Like Dash"></label>
+    <label>Does <select id="bKey"></select></label>
+    <label>Together with <select id="bMod"><option value="">Nothing</option><option value="ctrl">Ctrl</option><option value="shift">Shift</option><option value="alt">Alt</option></select></label>
+    <label>When tapped <select id="bMode"><option value="">On while I hold it</option><option value="1">Stays on until tapped again</option></select></label>
+    <label>Size <input id="bSize" type="range" min="44" max="130"></label>
+    <div class="row"><button id="bDone">Done</button><button id="bDel" class="bad">Delete button</button></div>
+  </div>
+  <div id="settings" class="panel" hidden>
+    <label>Volume <input id="sVol" type="range" min="0" max="1" step=".05"></label>
+    <label>Camera speed <input id="sLook" type="range" min=".4" max="4" step=".1"></label>
+    <label>Scroll speed <input id="sScroll" type="range" min=".4" max="3" step=".1"></label>
+    <label>Button fade <input id="sAlpha" type="range" min=".2" max="1" step=".05"></label>
+    <div class="row"><button id="sDone">Done</button></div>
+  </div>
+  <div id="note"><span id="noteText">Connecting…</span></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const copy = v => JSON.parse(JSON.stringify(v));
+const DEFAULTS = [
+  {n:'Jump', k:'space', x:.91, y:.80}, {n:'Shift', k:'shift', x:.80, y:.88},
+  {n:'E', k:'e', x:.82, y:.68}, {n:'Q', k:'q', x:.92, y:.56},
+  {n:'Click', k:'mouse:left', x:.71, y:.80}, {n:'Esc', k:'esc', x:.05, y:.12},
+  {n:'Type', k:'ui:keyboard', x:.05, y:.32}, {n:'Zoom in', k:'scroll:up', x:.95, y:.18}, {n:'Zoom out', k:'scroll:down', x:.95, y:.38}];
+let S = {cur:0, layouts:[{name:'Main', keys:copy(DEFAULTS)}], look:1.6, scroll:1, alpha:.8, vol:1, sound:true};
+try {
+  const old = JSON.parse(localStorage.getItem('couchKeys')), now = JSON.parse(localStorage.getItem('couch2'));
+  if (now && Array.isArray(now.layouts) && now.layouts.length) S = Object.assign(S, now);
+  else if (Array.isArray(old)) S.layouts[0].keys = old;
+} catch (e) {}
+if (!S.layouts[S.cur]) S.cur = 0;
+const save = () => { try { localStorage.setItem('couch2', JSON.stringify(S)); } catch (e) {} };
+const keys = () => S.layouts[S.cur].keys;
+
+let ws, editing = false, look = true, playing = false;
+const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
+
+/* ---- sound ---- */
+let ac, gain, nextAt = 0;
+function startAudio() {               // must run from a tap, phones insist
+  if (!ac) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try { ac = new AC({sampleRate:48000, latencyHint:'interactive'}); } catch (e) { ac = new AC(); }
+    gain = ac.createGain(); gain.gain.value = S.vol; gain.connect(ac.destination);
+  }
+  if (ac.state !== 'running') ac.resume().catch(() => {});
+}
+function playPCM(buf) {
+  if (!ac || ac.state !== 'running' || !S.sound) return;
+  const rate = new DataView(buf).getUint32(1, true), pcm = new Int16Array(buf.slice(5)), n = pcm.length >> 1; if (!n) return;
+  const ab = ac.createBuffer(2, n, rate), L = ab.getChannelData(0), R = ab.getChannelData(1);
+  for (let i = 0; i < n; i++) { L[i] = pcm[2*i] / 32768; R[i] = pcm[2*i+1] / 32768; }
+  const t = ac.currentTime;
+  if (nextAt < t + .005) nextAt = t + .06;     // fell behind: small new cushion
+  else if (nextAt > t + .3) return;            // too far ahead: skip to stay in time
+  const src = ac.createBufferSource(); src.buffer = ab; src.connect(gain); src.start(nextAt); nextAt += ab.duration;
+}
+function showSound() { $('snd').textContent = S.sound ? 'Sound on' : 'Sound off'; }
+$('snd').onclick = () => { S.sound = !S.sound; save(); showSound(); startAudio(); send({t:'sound', on:S.sound}); };
+document.addEventListener('pointerup', () => { if (playing && S.sound && ac && ac.state !== 'running') startAudio(); });
+showSound();
+
+/* ---- sign in and video ---- */
+$('login').onsubmit = async e => {
+  e.preventDefault(); startAudio();
+  $('err').textContent = '';
+  try {
+    const r = await fetch('/login', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({pin:$('pin').value.trim()})});
+    const j = await r.json();
+    if (!r.ok) { $('err').textContent = j.error; return; }
+    $('pin').blur(); $('login').hidden = true; $('game').hidden = false;
+    playing = true; connect();
+  } catch (_) { $('err').textContent = "Can't reach your PC. Is CouchPlay still running?"; }
+};
+const cv = $('screen'), ctx = cv.getContext('2d');
+let noteTimer;
+function note(t, ms) { clearTimeout(noteTimer); $('note').hidden = !t; $('noteText').textContent = t; if (ms) noteTimer = setTimeout(() => note(''), ms); }
+function connect() {
+  note('Connecting\u2026');
+  const sock = ws = new WebSocket('ws://' + location.host + '/play');
+  let first = true;
+  sock.binaryType = 'arraybuffer';
+  sock.onopen = () => send({t:'sound', on:S.sound});
+  sock.onmessage = e => {
+    if (typeof e.data === 'string') { note(JSON.parse(e.data).note, 3500); return; }
+    if (new Uint8Array(e.data, 0, 1)[0] === 2) { playPCM(e.data); return; }
+    const url = URL.createObjectURL(new Blob([new Uint8Array(e.data, 1)], {type:'image/jpeg'})), img = new Image();
+    const done = () => { URL.revokeObjectURL(url); if (sock.readyState === 1) sock.send('{"t":"ok"}'); };
+    img.onload = () => {
+      if (cv.width !== img.width || cv.height !== img.height) { cv.width = img.width; cv.height = img.height; }
+      ctx.drawImage(img, 0, 0); if (first) { first = false; note(''); } done();
+    };
+    img.onerror = done;
+    img.src = url;
+  };
+  sock.onclose = () => { if (playing && ws === sock) { playing = false; draw(); note('Disconnected. Tap here to reconnect.'); } };
+}
+$('game').addEventListener('pointerdown', () => { if (!playing) { playing = true; startAudio(); connect(); } }, true);
+
+/* ---- touching the picture: 1 finger = look or mouse, 2 fingers = scroll ---- */
+function spot(e) {
+  const r = cv.getBoundingClientRect(), s = Math.min(r.width / cv.width, r.height / cv.height);
+  const w = cv.width * s, h = cv.height * s;
+  const x = (e.clientX - r.left - (r.width - w) / 2) / w, y = (e.clientY - r.top - (r.height - h) / 2) / h;
+  return x < 0 || y < 0 || x > 1 || y > 1 ? null : {x, y};
+}
+let touch = null, rest = 0;
+const fingers = new Map();
+function wheel(px) {                  // + = up
+  rest += px * S.scroll / 24;
+  const n = Math.trunc(rest); if (n) { rest -= n; send({t:'w', y:n}); }
+}
+function letGo() {                    // release whatever the first finger held
+  if (!touch) return;
+  if (!look) send({t:'b', b:'left', d:0}); else if (touch.moved) send({t:'b', b:'right', d:0});
+  touch = null;
+}
+cv.onpointerdown = e => {
+  if (editing) return;
+  const p = spot(e); if (!p) return;
+  cv.setPointerCapture(e.pointerId);
+  fingers.set(e.pointerId, e.clientY);
+  if (fingers.size === 2) { letGo(); rest = 0; send({t:'to', ...p}); }
+  if (fingers.size > 1) return;
+  touch = {id:e.pointerId, x:e.clientX, y:e.clientY, sx:e.clientX, sy:e.clientY, moved:false};
+  if (!look) { send({t:'to', ...p}); send({t:'b', b:'left', d:1}); }
+};
+cv.onpointermove = e => {
+  if (!fingers.has(e.pointerId)) return;
+  const was = fingers.get(e.pointerId); fingers.set(e.pointerId, e.clientY);
+  if (fingers.size > 1) { wheel((e.clientY - was) / fingers.size); return; }
+  if (!touch || e.pointerId !== touch.id) return;
+  if (!look) { const p = spot(e); if (p) send({t:'to', ...p}); return; }
+  if (!touch.moved) {
+    if (Math.hypot(e.clientX - touch.sx, e.clientY - touch.sy) < 8) return;
+    touch.moved = true; touch.x = e.clientX; touch.y = e.clientY;
+    send({t:'b', b:'right', d:1}); return;
+  }
+  const dx = Math.round((e.clientX - touch.x) * S.look), dy = Math.round((e.clientY - touch.y) * S.look);
+  if (dx || dy) { send({t:'by', x:dx, y:dy}); touch.x = e.clientX; touch.y = e.clientY; }
+};
+cv.onpointerup = cv.onpointercancel = e => {
+  fingers.delete(e.pointerId);
+  if (!touch || e.pointerId !== touch.id) return;
+  const tap = look && !touch.moved && e.type === 'pointerup', p = spot(e);
+  letGo();
+  if (tap && p) { send({t:'to', ...p}); send({t:'b', b:'left', d:1}); setTimeout(() => send({t:'b', b:'left', d:0}), 50); }
+};
+cv.addEventListener('wheel', e => { e.preventDefault(); wheel(-Math.sign(e.deltaY) * 24); }, {passive:false});
+
+/* ---- joystick = W A S D ---- */
+const st = $('stick'), held = {w:0, a:0, s:0, d:0};
+let stickId = null;
+function steer(e) {
+  let x = 0, y = 0;
+  if (e) {
+    const r = st.getBoundingClientRect();
+    x = (e.clientX - r.left - r.width / 2) / 60; y = (e.clientY - r.top - r.height / 2) / 60;
+    const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+  }
+  $('knob').style.transform = `translate(${x * 46}px,${y * 46}px)`;
+  const want = {w:y < -.35, s:y > .35, a:x < -.35, d:x > .35};
+  for (const k in held) if (!!held[k] !== want[k]) { held[k] = want[k]; send({t:'k', k, d:want[k] ? 1 : 0}); }
+}
+st.onpointerdown = e => { if (stickId !== null) return; stickId = e.pointerId; st.setPointerCapture(stickId); steer(e); };
+st.onpointermove = e => { if (e.pointerId === stickId) steer(e); };
+st.onpointerup = st.onpointercancel = e => { if (e.pointerId === stickId) { stickId = null; steer(null); } };
+
+/* ---- typing ---- */
+let last = [];
+const typed = $('typed');
+const tapKey = k => { send({t:'k', k, d:1}); send({t:'k', k, d:0}); };
+function openKeyboard() { closePanels(); $('typebar').hidden = false; $('bar').hidden = true; typed.focus({preventScroll:true}); }
+function closeKeyboard() { typed.blur(); typed.value = ''; last = []; $('typebar').hidden = true; $('bar').hidden = false; }
+typed.oninput = () => {               // send only what changed, so autocorrect works too
+  const now = Array.from(typed.value); let i = 0;
+  while (i < now.length && i < last.length && now[i] === last[i]) i++;
+  for (let j = last.length; j > i; j--) tapKey('backspace');
+  const add = now.slice(i);
+  while (add.length) send({t:'type', s:add.splice(0, 80).join('')});
+  last = now;
+};
+typed.onkeydown = e => {
+  if (e.isComposing) return;
+  if (e.key === 'Enter') { e.preventDefault(); enter(); }
+  else if (e.key === 'Backspace' && !typed.value) { e.preventDefault(); tapKey('backspace'); }
+};
+function enter() { tapKey('enter'); typed.value = ''; last = []; }
+function back() {
+  if (!last.length) { tapKey('backspace'); return; }
+  typed.value = last.slice(0, -1).join(''); typed.oninput();
+}
+for (const id of ['tEnter', 'tBack']) $(id).onpointerdown = e => e.preventDefault();   // keep the keyboard up
+$('tEnter').onclick = enter; $('tBack').onclick = back; $('tClose').onclick = closeKeyboard;
+$('kbd').onclick = openKeyboard;
+
+/* ---- buttons ---- */
+function press(b, d, timerBox) {
+  const [kind, what] = b.k.includes(':') ? b.k.split(':') : ['key', b.k];
+  if (kind === 'ui') return;          // handled on click
+  if (b.m && d) send({t:'k', k:b.m, d:1});
+  if (kind === 'key') send({t:'k', k:what, d});
+  else if (kind === 'mouse') send({t:'b', b:what, d});
+  else if (d) { const go = () => send({t:'w', y:what === 'up' ? 1 : -1}); go(); timerBox.t = setInterval(go, 110 / S.scroll); }
+  else clearInterval(timerBox.t);
+  if (b.m && !d) send({t:'k', k:b.m, d:0});
+}
+let picked = null, releaseAll = [];
+function draw() {
+  releaseAll.forEach(f => f()); releaseAll = [];
+  $('keys').textContent = '';
+  keys().forEach(b => {
+    const el = document.createElement('button'), size = b.s || 66;
+    el.className = 'key' + (b === picked ? ' picked' : ''); el.textContent = b.n;
+    el.style.width = el.style.height = size + 'px'; el.style.opacity = editing ? 1 : S.alpha;
+    const place = () => { el.style.left = b.x * 100 + '%'; el.style.top = b.y * 100 + '%'; };
+    place();
+    let id = null, moved = false, sx, sy, on = false; const box = {};
+    const set = v => { if (v === on) return; on = v; el.classList.toggle('down', v); press(b, v ? 1 : 0, box); };
+    releaseAll.push(() => set(false));
+    el.onpointerdown = e => {
+      if (id !== null) return;
+      id = e.pointerId; el.setPointerCapture(id); moved = false; sx = e.clientX; sy = e.clientY;
+      if (!editing) set(b.hold ? !on : true);
+    };
+    el.onpointermove = e => {
+      if (e.pointerId !== id || !editing) return;
+      if (!moved && Math.hypot(e.clientX - sx, e.clientY - sy) < 8) return;
+      moved = true;
+      b.x = Math.min(.97, Math.max(.03, e.clientX / innerWidth)); b.y = Math.min(.95, Math.max(.05, e.clientY / innerHeight));
+      place();
+    };
+    el.onpointerup = el.onpointercancel = e => {
+      if (e.pointerId !== id) return;
+      id = null;
+      if (!editing) { if (!b.hold) set(false); }
+      else if (moved) save();
+    };
+    el.onclick = () => {
+      if (editing) { if (!moved) openEditor(b); }
+      else if (b.k === 'ui:keyboard') { set(false); openKeyboard(); }
+    };
+    $('keys').append(el);
+  });
+}
+
+/* ---- keybind editor ---- */
+const CHOICES = ['space','shift','ctrl','alt','tab','enter','esc','backspace','up','down','left','right',
+  ...'abcdefghijklmnopqrstuvwxyz1234567890', ...Array.from({length:12}, (_, i) => 'f' + (i + 1)), ',', '.', '/'];
+const ARROWS = {up:'Arrow up', down:'Arrow down', left:'Arrow left', right:'Arrow right'};
+$('bKey').append(new Option('Open keyboard', 'ui:keyboard'), new Option('Left click', 'mouse:left'), new Option('Right click', 'mouse:right'),
+  new Option('Scroll up', 'scroll:up'), new Option('Scroll down', 'scroll:down'),
+  ...CHOICES.map(k => new Option('Key: ' + (ARROWS[k] || k.toUpperCase()), k)));
+function closePanels() { editing = false; picked = null; for (const p of ['list', 'editor', 'settings']) $(p).hidden = true; $('edit').textContent = 'Keybinds'; $('edit').classList.remove('on'); $('game').classList.remove('editing'); draw(); }
+function openList() {
+  picked = null; editing = true; $('editor').hidden = $('settings').hidden = true; $('list').hidden = false;
+  $('edit').textContent = 'Done'; $('edit').classList.add('on'); $('game').classList.add('editing');
+  if ($('keys').hidden) $('hide').click();
+  $('layPick').replaceChildren(...S.layouts.map((l, i) => new Option(l.name, i))); $('layPick').value = S.cur;
+  $('layName').value = S.layouts[S.cur].name; $('layDel').hidden = S.layouts.length < 2;
+  draw();
+}
+function openEditor(b) {
+  picked = b; $('list').hidden = true; $('editor').hidden = false;
+  $('bName').value = b.n; $('bKey').value = b.k; $('bMod').value = b.m || ''; $('bMode').value = b.hold ? '1' : ''; $('bSize').value = b.s || 66;
+  draw();
+}
+$('edit').onclick = () => editing ? closePanels() : openList();
+const edit = (id, f) => { $(id).oninput = () => { if (picked) { f(picked, $(id).value); save(); draw(); } }; };
+edit('bName', (b, v) => b.n = v); edit('bKey', (b, v) => b.k = v); edit('bMod', (b, v) => b.m = v);
+edit('bMode', (b, v) => b.hold = !!v); edit('bSize', (b, v) => b.s = +v);
+$('bDone').onclick = openList;
+$('bDel').onclick = () => { keys().splice(keys().indexOf(picked), 1); save(); openList(); };
+$('add').onclick = () => { const b = {n:'New', k:'r', x:.5, y:.88}; keys().push(b); save(); openEditor(b); $('bName').select(); };
+$('reset').onclick = () => { S.layouts[S.cur].keys = copy(DEFAULTS); save(); openList(); };
+$('layPick').onchange = () => { S.cur = +$('layPick').value; save(); openList(); };
+$('layName').oninput = () => { S.layouts[S.cur].name = $('layName').value || 'Layout'; $('layPick').options[S.cur].text = S.layouts[S.cur].name; save(); };
+$('layNew').onclick = () => { S.layouts.push({name:'Layout ' + (S.layouts.length + 1), keys:copy(keys())}); S.cur = S.layouts.length - 1; save(); openList(); };
+$('layDel').onclick = () => { S.layouts.splice(S.cur, 1); S.cur = 0; save(); openList(); };
+
+/* ---- settings ---- */
+$('set').onclick = () => { const show = $('settings').hidden; closePanels(); $('settings').hidden = !show; };
+$('sDone').onclick = closePanels;
+for (const [id, k] of [['sVol', 'vol'], ['sLook', 'look'], ['sScroll', 'scroll'], ['sAlpha', 'alpha']]) {
+  $(id).value = S[k];
+  $(id).oninput = () => { S[k] = +$(id).value; if (gain) gain.gain.value = S.vol; st.style.opacity = S.alpha; save(); if (k === 'alpha') draw(); };
+}
+st.style.opacity = S.alpha;
+$('mode').onclick = () => { look = !look; $('mode').textContent = look ? 'Look' : 'Mouse'; };
+$('hide').onclick = () => {
+  const h = !$('keys').hidden; $('keys').hidden = st.hidden = h;
+  $('hide').textContent = h ? 'Show' : 'Hide';
+};
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('gesturestart', e => e.preventDefault());
+draw();
+</script>
+</body>
+</html>
